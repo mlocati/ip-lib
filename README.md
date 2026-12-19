@@ -862,6 +862,24 @@ echo (string) Factory::parseAddressString('127.0.0.010');
 echo (string) Factory::parseAddressString('127.0.0.010', ParseStringFlag::IPV4_MAYBE_NON_DECIMAL);
 ```
 
+**Security note**: if you use IPLib to check an address before connecting to it (for example, to prevent SSRF attacks), remember that the system resolver and tools like curl may interpret the string differently.
+For example, by default IPLib parses `0177.0.0.1` as the public address `177.0.0.1`, but `gethostbyname('0177.0.0.1')` may return the loopback address `127.0.0.1`.
+To avoid that:
+- parse the string with the `IPV4_MAYBE_NON_DECIMAL` and `IPV4ADDRESS_MAYBE_NON_QUAD_DOTTED` flags, so that IPLib interprets it like `inet_aton` does;
+- connect to the address returned by IPLib, not to the original string.
+
+```php
+use IPLib\Factory;
+use IPLib\ParseStringFlag;
+use IPLib\Range\Type;
+
+$address = Factory::parseAddressString($userInput, ParseStringFlag::IPV4_MAYBE_NON_DECIMAL | ParseStringFlag::IPV4ADDRESS_MAYBE_NON_QUAD_DOTTED);
+if ($address !== null && $address->getRangeType() === Type::T_PUBLIC) {
+    $safeHost = (string) $address;
+    // connect to $safeHost
+}
+```
+
 ### Accepting IPv4 addresses in not-quad-dotted notation
 
 IPv4 addresses are usually expressed with 4 numbers, for example as `192.168.0.1`.
