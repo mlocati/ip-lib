@@ -3,6 +3,7 @@
 namespace IPLib\Test\Ranges;
 
 use IPLib\Factory;
+use IPLib\ParseStringFlag;
 use IPLib\Range\Pattern;
 use IPLib\Test\TestCase;
 
@@ -28,6 +29,14 @@ class PatternTest extends TestCase
             array("127.0.0.*\n"),
             array("::*\n"),
             array(':*::'),
+            // The asterisk is in the zone ID
+            array('::1%*'),
+            array('::1%:*'),
+            array('::1%en0:*'),
+            array('::1%en0:*:*'),
+            // The asterisk is in place of the port
+            array('[::1]:*'),
+            array('[::1%en0]:*'),
             // Valid pattern syntax, but invalid address
             array('1.2.3.256.*'),
             array('1:2:3:4:5:6:7:8:*'),
@@ -68,6 +77,7 @@ class PatternTest extends TestCase
             array('::*', '::*', '0000:0000:0000:0000:0000:0000:0000:*'),
             array('0:0::*', '::*', '0000:0000:0000:0000:0000:0000:0000:*'),
             array('1::*', '1::*', '0001:0000:0000:0000:0000:0000:0000:*'),
+            array('FE80::aB:*', 'fe80::ab:*', 'fe80:0000:0000:0000:0000:0000:00ab:*'),
             array('::1:*', '::1:*', '0000:0000:0000:0000:0000:0000:0001:*'),
             array('::*:*', '::*:*', '0000:0000:0000:0000:0000:0000:*:*'),
             array('::ffff:*:*', '::ffff:*:*', '0000:0000:0000:0000:0000:ffff:*:*'),
@@ -97,5 +107,44 @@ class PatternTest extends TestCase
         $reparsed = Factory::parseRangeString($short);
         static::assertInstanceOf('IPLib\Range\Pattern', $reparsed, "'{$short}' has not been recognized as a Pattern range, but it should");
         static::assertSame($short, $reparsed->toString(false));
+    }
+
+    /**
+     * @return array{string, int, string|null}[]
+     */
+    public function asteriskOutsideAddressProvider()
+    {
+        return array(
+            array('::1%*', ParseStringFlag::MAY_INCLUDE_ZONEID, '::1'),
+            array('::1%:*', ParseStringFlag::MAY_INCLUDE_ZONEID, '::1'),
+            array('::1%en0:*', ParseStringFlag::MAY_INCLUDE_ZONEID, '::1'),
+            array('fe80::1%en0:*:*', ParseStringFlag::MAY_INCLUDE_ZONEID, 'fe80::1'),
+            array('::1%en0:*', ParseStringFlag::MAY_INCLUDE_ZONEID | ParseStringFlag::MAY_INCLUDE_PORT, '::1'),
+            array('[::1%en0:*]:80', ParseStringFlag::MAY_INCLUDE_ZONEID | ParseStringFlag::MAY_INCLUDE_PORT, '::1'),
+            array('::1%en0:*', 0, null),
+            array('[::1]:*', ParseStringFlag::MAY_INCLUDE_PORT, null),
+            array('[::1%en0]:*', ParseStringFlag::MAY_INCLUDE_ZONEID | ParseStringFlag::MAY_INCLUDE_PORT, null),
+        );
+    }
+
+    /**
+     * @dataProvider asteriskOutsideAddressProvider
+     *
+     * @param string $range
+     * @param int $flags
+     * @param string|null $expectedSingle
+     *
+     * @return void
+     */
+    public function testAsteriskOutsideAddress($range, $flags, $expectedSingle)
+    {
+        $parsed = Factory::parseRangeString($range, $flags);
+        if ($expectedSingle === null) {
+            static::assertNull($parsed, "'{$range}' has been recognized as a range, but it shouldn't");
+
+            return;
+        }
+        static::assertInstanceOf('IPLib\Range\Single', $parsed, "'{$range}' has not been recognized as a Single range, but it should");
+        static::assertSame($expectedSingle, (string) $parsed);
     }
 }

@@ -144,7 +144,7 @@ class Pattern extends AbstractRange
 
             return new static($fromAddress, $toAddress, $asterisksCount);
         }
-        if (strpos($range, ':') !== false && preg_match('/^[^*]+((?::\*)+)$/D', $range, $matches)) {
+        if (strpos($range, ':') !== false && preg_match('/^[0-9a-f:]+((?::\*)+)$/Di', $range, $matches)) {
             $asterisksCount = strlen($matches[1]) >> 1;
             $fromAddress = IPv6::parseString(str_replace('*', '0', $range), $flags);
             if ($fromAddress === null) {
